@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from app.agents.registry import create_agent, init_agents_table, list_agents, toggle_agent
+from app.api.photos import init_photos_table, router as photos_router
 from app.api.weather import router as weather_router
 from app.automation.scheduler import create_automation, delete_automation, init_automation_tables, list_automations, toggle_automation
 from app.database import get_db, init_db
@@ -31,11 +32,13 @@ async def lifespan(_: FastAPI):
     init_knowledge_tables()
     init_agents_table()
     init_automation_tables()
+    init_photos_table()
     yield
 
 
 app = FastAPI(title="MY AI STUDIO v1.0", lifespan=lifespan)
 app.include_router(weather_router)
+app.include_router(photos_router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:8000", "http://127.0.0.1:8000"],

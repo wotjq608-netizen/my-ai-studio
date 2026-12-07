@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Bot, Brain, Cpu, FileText, Home, MessageSquare, Plug, Send, Sparkles } from 'lucide-react';
+import { Bot, Brain, Cpu, FileText, Home, Image, MessageSquare, Plug, Send, Sparkles } from 'lucide-react';
 
 interface Message {
   role: 'user' | 'assistant';
@@ -57,7 +57,7 @@ interface MCPServerItem {
 const API_BASE = 'http://127.0.0.1:8000';
 
 export function App() {
-  const [tab, setTab] = useState<'home' | 'chat' | 'agents' | 'knowledge' | 'memory' | 'skills' | 'automation' | 'mcp'>('home');
+  const [tab, setTab] = useState<'home' | 'chat' | 'agents' | 'knowledge' | 'memory' | 'skills' | 'automation' | 'photos' | 'mcp'>('home');
   const [health, setHealth] = useState<HealthData | null>(null);
   const [selectedModel, setSelectedModel] = useState('qwen3.5:4b');
   const [selectedAgent, setSelectedAgent] = useState('main-assistant');
@@ -75,6 +75,7 @@ export function App() {
   const [autoName, setAutoName] = useState('');
   const [autoSchedule, setAutoSchedule] = useState('0 9 * * *');
   const [autoPrompt, setAutoPrompt] = useState('');
+  const [photoGroups, setPhotoGroups] = useState<Record<string, { id: number; filename: string; photo_date: string }[]>>({});
   const [memTitle, setMemTitle] = useState('');
   const [memContent, setMemContent] = useState('');
   const [docName, setDocName] = useState('');
@@ -100,6 +101,7 @@ export function App() {
     fetch(`${API_BASE}/api/weather`).then((r) => r.ok ? r.json() : null).then((w) => setWeather(w)).catch(() => {});
     fetch(`${API_BASE}/api/automations`).then((r) => r.json()).then((d) => setAutomations(d.automations || [])).catch(() => {});
     fetch(`${API_BASE}/api/mcp/status`).then((r) => r.json()).then((d) => setMcpServers(d.servers || [])).catch(() => {});
+    fetch(`${API_BASE}/api/photos`).then((r) => r.json()).then((d) => setPhotoGroups(d.groups || {})).catch(() => {});
   }, []);
 
   async function sendMessage(e: React.FormEvent) {
@@ -200,6 +202,18 @@ export function App() {
     }
   }
 
+  async function uploadPhotos(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    const formData = new FormData();
+    for (let i = 0; i < files.length; i++) formData.append('files', files[i]);
+    const res = await fetch(`${API_BASE}/api/photos/upload`, { method: 'POST', body: formData });
+    if (res.ok) {
+      const refreshed = await fetch(`${API_BASE}/api/photos`).then((r) => r.json());
+      setPhotoGroups(refreshed.groups || {});
+    }
+  }
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -211,6 +225,7 @@ export function App() {
         <button className={`nav-item ${tab === 'knowledge' ? 'active' : ''}`} onClick={() => setTab('knowledge')}><FileText size={18} /> 개인 지식</button>
         <button className={`nav-item ${tab === 'skills' ? 'active' : ''}`} onClick={() => setTab('skills')}><Sparkles size={18} /> Skills</button>
         <button className={`nav-item ${tab === 'automation' ? 'active' : ''}`} onClick={() => setTab('automation')}><Cpu size={18} /> 자동화</button>
+        <button className={`nav-item ${tab === 'photos' ? 'active' : ''}`} onClick={() => setTab('photos')}><Image size={18} /> 사진 정리</button>
         <button className={`nav-item ${tab === 'mcp' ? 'active' : ''}`} onClick={() => setTab('mcp')}><Plug size={18} /> MCP (기본 OFF)</button>
       </aside>
 
@@ -357,6 +372,33 @@ export function App() {
                   </div>
                 ))}
               </div>
+            </section>
+          )}
+
+          {tab === 'photos' && (
+            <section className="hero-card">
+              <h1>사진 날짜별 자동 정리</h1>
+              <p style={{ color: 'var(--text-secondary)', fontSize: 14, marginBottom: 12 }}>
+                사진을 올리면 파일명/업로드 날짜 기준으로 <code>data/photos/YYYY-MM-DD/</code> 폴더에 자동 분류됩니다.
+              </p>
+              <input type="file" accept="image/*" multiple onChange={uploadPhotos} style={{ marginBottom: 20 }} />
+              {Object.entries(photoGroups).map(([dateKey, items]) => (
+                <div key={dateKey} style={{ marginBottom: 20 }}>
+                  <h3 style={{ marginBottom: 10 }}>📅 {dateKey} ({items.length}장)</h3>
+                  <div className="grid-cards">
+                    {items.map((p) => (
+                      <div key={p.id} className="card" style={{ padding: 12 }}>
+                        <img
+                          src={`${API_BASE}/api/photos/file/${p.id}`}
+                          alt={p.filename}
+                          style={{ width: '100%', height: 140, objectFit: 'cover', borderRadius: 12, marginBottom: 8 }}
+                        />
+                        <p style={{ fontSize: 12 }}>{p.filename}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
             </section>
           )}
 
