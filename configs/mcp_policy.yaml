@@ -1,0 +1,8 @@
+mcp_policy:
+  startup_enabled: false
+  activation_mode: on_demand
+  auto_shutdown: true
+  idle_timeout_seconds: 0
+  max_concurrent_mcp: 2
+  external_transfer_allowed: false
+  startup_timeout_seconds: 30
