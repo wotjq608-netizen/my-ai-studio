@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Bot, Cpu, Home, MessageSquare, Plug, Send, Settings, Sparkles } from 'lucide-react';
+import { Bot, Brain, Cpu, FileText, Home, MessageSquare, Plug, Send, Sparkles } from 'lucide-react';
 
 interface Message {
   role: 'user' | 'assistant';
@@ -12,26 +12,65 @@ interface HealthData {
   mcp_active_processes: number;
 }
 
+interface AgentItem {
+  id: string;
+  name: string;
+  role: string;
+  model: string;
+  enabled: number;
+}
+
+interface SkillItem {
+  id: string;
+  name: string;
+  description: string;
+}
+
+interface MemoryItem {
+  id: number;
+  memory_type: string;
+  title: string;
+  content: string;
+}
+
+interface DocItem {
+  id: number;
+  filename: string;
+  char_count: number;
+}
+
 const API_BASE = 'http://127.0.0.1:8000';
 
 export function App() {
-  const [tab, setTab] = useState<'home' | 'chat' | 'mcp'>('home');
+  const [tab, setTab] = useState<'home' | 'chat' | 'agents' | 'knowledge' | 'memory' | 'skills' | 'mcp'>('home');
   const [health, setHealth] = useState<HealthData | null>(null);
   const [selectedModel, setSelectedModel] = useState('qwen2.5:7b');
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(false);
 
+  const [agents, setAgents] = useState<AgentItem[]>([]);
+  const [skills, setSkills] = useState<SkillItem[]>([]);
+  const [memories, setMemories] = useState<MemoryItem[]>([]);
+  const [docs, setDocs] = useState<DocItem[]>([]);
+  const [memTitle, setMemTitle] = useState('');
+  const [memContent, setMemContent] = useState('');
+  const [docName, setDocName] = useState('');
+  const [docContent, setDocContent] = useState('');
+
   useEffect(() => {
     fetch(`${API_BASE}/api/health`)
       .then((r) => r.json())
       .then((data: HealthData) => {
         setHealth(data);
-        if (data.ollama.models.length > 0) {
-          setSelectedModel(data.ollama.models[0]);
-        }
+        if (data.ollama.models.length > 0) setSelectedModel(data.ollama.models[0]);
       })
       .catch(() => setHealth(null));
+
+    fetch(`${API_BASE}/api/agents`).then((r) => r.json()).then((d) => setAgents(d.agents || [])).catch(() => {});
+    fetch(`${API_BASE}/api/skills`).then((r) => r.json()).then((d) => setSkills(d.skills || [])).catch(() => {});
+    fetch(`${API_BASE}/api/memories`).then((r) => r.json()).then((d) => setMemories(d.memories || [])).catch(() => {});
+    fetch(`${API_BASE}/api/knowledge`).then((r) => r.json()).then((d) => setDocs(d.documents || [])).catch(() => {});
   }, []);
 
   async function sendMessage(e: React.FormEvent) {
@@ -50,7 +89,6 @@ export function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: text, model: selectedModel, history: messages.slice(-6) }),
       });
-
       const reader = res.body?.getReader();
       const decoder = new TextDecoder();
       if (!reader) return;
@@ -78,30 +116,54 @@ export function App() {
     }
   }
 
+  async function addMemoryItem(e: React.FormEvent) {
+    e.preventDefault();
+    if (!memTitle.trim() || !memContent.trim()) return;
+    const res = await fetch(`${API_BASE}/api/memories`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ memory_type: 'long', title: memTitle, content: memContent }),
+    });
+    if (res.ok) {
+      const created = await res.json();
+      setMemories([created, ...memories]);
+      setMemTitle('');
+      setMemContent('');
+    }
+  }
+
+  async function addDocumentItem(e: React.FormEvent) {
+    e.preventDefault();
+    if (!docName.trim() || !docContent.trim()) return;
+    const res = await fetch(`${API_BASE}/api/knowledge`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filename: docName, content: docContent }),
+    });
+    if (res.ok) {
+      const created = await res.json();
+      setDocs([created, ...docs.filter((d) => d.id !== created.id)]);
+      setDocName('');
+      setDocContent('');
+    }
+  }
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
         <div className="brand">MY AI STUDIO</div>
-        <button className={`nav-item ${tab === 'home' ? 'active' : ''}`} onClick={() => setTab('home')}>
-          <Home size={18} /> 홈
-        </button>
-        <button className={`nav-item ${tab === 'chat' ? 'active' : ''}`} onClick={() => setTab('chat')}>
-          <MessageSquare size={18} /> AI 채팅
-        </button>
-        <button className={`nav-item ${tab === 'mcp' ? 'active' : ''}`} onClick={() => setTab('mcp')}>
-          <Plug size={18} /> MCP (기본 OFF)
-        </button>
-        <button className="nav-item" disabled>
-          <Sparkles size={18} /> Skills (준비 중)
-        </button>
-        <button className="nav-item" disabled>
-          <Settings size={18} /> 환경 설정
-        </button>
+        <button className={`nav-item ${tab === 'home' ? 'active' : ''}`} onClick={() => setTab('home')}><Home size={18} /> 홈</button>
+        <button className={`nav-item ${tab === 'chat' ? 'active' : ''}`} onClick={() => setTab('chat')}><MessageSquare size={18} /> AI 채팅</button>
+        <button className={`nav-item ${tab === 'agents' ? 'active' : ''}`} onClick={() => setTab('agents')}><Bot size={18} /> 에이전트</button>
+        <button className={`nav-item ${tab === 'memory' ? 'active' : ''}`} onClick={() => setTab('memory')}><Brain size={18} /> 개인 기억</button>
+        <button className={`nav-item ${tab === 'knowledge' ? 'active' : ''}`} onClick={() => setTab('knowledge')}><FileText size={18} /> 개인 지식</button>
+        <button className={`nav-item ${tab === 'skills' ? 'active' : ''}`} onClick={() => setTab('skills')}><Sparkles size={18} /> Skills</button>
+        <button className={`nav-item ${tab === 'mcp' ? 'active' : ''}`} onClick={() => setTab('mcp')}><Plug size={18} /> MCP (기본 OFF)</button>
       </aside>
 
       <div className="main-area">
         <header className="topbar">
-          <strong>{tab === 'home' ? '홈 대시보드' : tab === 'chat' ? 'AI 채팅' : 'MCP On-Demand 상태'}</strong>
+          <strong>MY AI STUDIO v1.0</strong>
           <div style={{ display: 'flex', gap: 10 }}>
             <span className="status-pill">
               <span className={`dot ${health?.ollama.connected ? 'ok' : 'warn'}`} />
@@ -115,7 +177,7 @@ export function App() {
         </header>
 
         <main className="content">
-          {tab !== 'mcp' && (
+          {(tab === 'home' || tab === 'chat') && (
             <section className="hero-card">
               <h1>무엇을 도와드릴까요?</h1>
               <div className="chat-box">
@@ -126,21 +188,12 @@ export function App() {
                     </p>
                   )}
                   {messages.map((m, idx) => (
-                    <div key={idx} className={`msg ${m.role}`}>
-                      {m.content || '...'}
-                    </div>
+                    <div key={idx} className={`msg ${m.role}`}>{m.content || '...'}</div>
                   ))}
                 </div>
                 <form className="input-row" onSubmit={sendMessage}>
-                  <input
-                    value={input}
-                    onChange={(e) => setInput(e.target.value)}
-                    placeholder="메시지를 입력하세요..."
-                    disabled={loading}
-                  />
-                  <button className="btn-primary" type="submit" disabled={loading}>
-                    <Send size={16} /> 전송
-                  </button>
+                  <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="메시지를 입력하세요..." disabled={loading} />
+                  <button className="btn-primary" type="submit" disabled={loading}><Send size={16} /> 전송</button>
                 </form>
               </div>
             </section>
@@ -148,18 +201,61 @@ export function App() {
 
           {tab === 'home' && (
             <section className="grid-cards">
-              <div className="card">
-                <h3><Bot size={16} /> 전문 에이전트</h3>
-                <p>학습 · 업무 · 개발 · 데이터센터 · 자동화 비서 (PHASE 07에서 확장)</p>
+              <div className="card"><h3><Bot size={16} /> 전문 에이전트</h3><p>{agents.length}개 등록됨</p></div>
+              <div className="card"><h3><Cpu size={16} /> 로컬 AI 상태</h3><p>{health?.ollama.connected ? `모델 ${health.ollama.models.length}개` : 'Ollama 대기 중'}</p></div>
+              <div className="card"><h3><Plug size={16} /> MCP On-Demand</h3><p>실행 중: {health?.mcp_active_processes ?? 0}개 (정상)</p></div>
+            </section>
+          )}
+
+          {tab === 'agents' && (
+            <section className="grid-cards">
+              {agents.map((a) => (
+                <div key={a.id} className="card">
+                  <h3>{a.name}</h3>
+                  <p>{a.role}</p>
+                  <p style={{ marginTop: 8, fontSize: 12 }}>모델: {a.model}</p>
+                </div>
+              ))}
+            </section>
+          )}
+
+          {tab === 'memory' && (
+            <section className="hero-card">
+              <h1>개인 기억 (장기 기억)</h1>
+              <form className="input-row" onSubmit={addMemoryItem} style={{ marginBottom: 16 }}>
+                <input value={memTitle} onChange={(e) => setMemTitle(e.target.value)} placeholder="제목" />
+                <input value={memContent} onChange={(e) => setMemContent(e.target.value)} placeholder="기억할 내용" />
+                <button className="btn-primary" type="submit">저장</button>
+              </form>
+              <div className="grid-cards">
+                {memories.map((m) => (
+                  <div key={m.id} className="card"><h3>{m.title}</h3><p>{m.content}</p></div>
+                ))}
               </div>
-              <div className="card">
-                <h3><Cpu size={16} /> 로컬 AI 상태</h3>
-                <p>{health?.ollama.connected ? `사용 가능 모델 ${health.ollama.models.length}개` : 'Ollama 서버 대기 중 (localhost:11434)'}</p>
+            </section>
+          )}
+
+          {tab === 'knowledge' && (
+            <section className="hero-card">
+              <h1>개인 지식 (로컬 RAG)</h1>
+              <form className="input-row" onSubmit={addDocumentItem} style={{ marginBottom: 16 }}>
+                <input value={docName} onChange={(e) => setDocName(e.target.value)} placeholder="문서명 (예: notes.md)" />
+                <input value={docContent} onChange={(e) => setDocContent(e.target.value)} placeholder="문서 본문" />
+                <button className="btn-primary" type="submit">등록</button>
+              </form>
+              <div className="grid-cards">
+                {docs.map((d) => (
+                  <div key={d.id} className="card"><h3>{d.filename}</h3><p>{d.char_count}자 저장됨</p></div>
+                ))}
               </div>
-              <div className="card">
-                <h3><Plug size={16} /> MCP On-Demand</h3>
-                <p>현재 실행 중인 MCP: {health?.mcp_active_processes ?? 0}개 (정상 기본 상태)</p>
-              </div>
+            </section>
+          )}
+
+          {tab === 'skills' && (
+            <section className="grid-cards">
+              {skills.map((s) => (
+                <div key={s.id} className="card"><h3>{s.name}</h3><p>{s.description}</p></div>
+              ))}
             </section>
           )}
 
