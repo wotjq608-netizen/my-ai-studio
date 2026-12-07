@@ -39,10 +39,25 @@ interface DocItem {
   char_count: number;
 }
 
+interface AutomationItem {
+  id: number;
+  name: string;
+  schedule: string;
+  action_prompt: string;
+  enabled: number;
+}
+
+interface MCPServerItem {
+  mcp_id: string;
+  display_name: string;
+  enabled: boolean;
+  status: string;
+}
+
 const API_BASE = 'http://127.0.0.1:8000';
 
 export function App() {
-  const [tab, setTab] = useState<'home' | 'chat' | 'agents' | 'knowledge' | 'memory' | 'skills' | 'mcp'>('home');
+  const [tab, setTab] = useState<'home' | 'chat' | 'agents' | 'knowledge' | 'memory' | 'skills' | 'automation' | 'mcp'>('home');
   const [health, setHealth] = useState<HealthData | null>(null);
   const [selectedModel, setSelectedModel] = useState('qwen3.5:4b');
   const [selectedAgent, setSelectedAgent] = useState('main-assistant');
@@ -55,6 +70,11 @@ export function App() {
   const [memories, setMemories] = useState<MemoryItem[]>([]);
   const [docs, setDocs] = useState<DocItem[]>([]);
   const [weather, setWeather] = useState<{ region: string; temperature: number; outfit: string } | null>(null);
+  const [automations, setAutomations] = useState<AutomationItem[]>([]);
+  const [mcpServers, setMcpServers] = useState<MCPServerItem[]>([]);
+  const [autoName, setAutoName] = useState('');
+  const [autoSchedule, setAutoSchedule] = useState('0 9 * * *');
+  const [autoPrompt, setAutoPrompt] = useState('');
   const [memTitle, setMemTitle] = useState('');
   const [memContent, setMemContent] = useState('');
   const [docName, setDocName] = useState('');
@@ -78,6 +98,8 @@ export function App() {
     fetch(`${API_BASE}/api/memories`).then((r) => r.json()).then((d) => setMemories(d.memories || [])).catch(() => {});
     fetch(`${API_BASE}/api/knowledge`).then((r) => r.json()).then((d) => setDocs(d.documents || [])).catch(() => {});
     fetch(`${API_BASE}/api/weather`).then((r) => r.ok ? r.json() : null).then((w) => setWeather(w)).catch(() => {});
+    fetch(`${API_BASE}/api/automations`).then((r) => r.json()).then((d) => setAutomations(d.automations || [])).catch(() => {});
+    fetch(`${API_BASE}/api/mcp/status`).then((r) => r.json()).then((d) => setMcpServers(d.servers || [])).catch(() => {});
   }, []);
 
   async function sendMessage(e: React.FormEvent) {
@@ -155,6 +177,29 @@ export function App() {
     }
   }
 
+  async function addAutomationItem(e: React.FormEvent) {
+    e.preventDefault();
+    if (!autoName.trim() || !autoPrompt.trim()) return;
+    const res = await fetch(`${API_BASE}/api/automations`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: autoName, schedule: autoSchedule, action_prompt: autoPrompt }),
+    });
+    if (res.ok) {
+      const created = await res.json();
+      setAutomations([created, ...automations]);
+      setAutoName('');
+      setAutoPrompt('');
+    }
+  }
+
+  async function toggleMcpServer(mcpId: string, enabled: boolean) {
+    const res = await fetch(`${API_BASE}/api/mcp/${mcpId}/toggle?enabled=${enabled}`, { method: 'POST' });
+    if (res.ok) {
+      setMcpServers(mcpServers.map((s) => (s.mcp_id === mcpId ? { ...s, enabled, status: enabled ? 'OFF' : 'DISABLED' } : s)));
+    }
+  }
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -165,6 +210,7 @@ export function App() {
         <button className={`nav-item ${tab === 'memory' ? 'active' : ''}`} onClick={() => setTab('memory')}><Brain size={18} /> 개인 기억</button>
         <button className={`nav-item ${tab === 'knowledge' ? 'active' : ''}`} onClick={() => setTab('knowledge')}><FileText size={18} /> 개인 지식</button>
         <button className={`nav-item ${tab === 'skills' ? 'active' : ''}`} onClick={() => setTab('skills')}><Sparkles size={18} /> Skills</button>
+        <button className={`nav-item ${tab === 'automation' ? 'active' : ''}`} onClick={() => setTab('automation')}><Cpu size={18} /> 자동화</button>
         <button className={`nav-item ${tab === 'mcp' ? 'active' : ''}`} onClick={() => setTab('mcp')}><Plug size={18} /> MCP (기본 OFF)</button>
       </aside>
 
@@ -293,12 +339,48 @@ export function App() {
             </section>
           )}
 
+          {tab === 'automation' && (
+            <section className="hero-card">
+              <h1>자동화 관리</h1>
+              <form className="input-row" onSubmit={addAutomationItem} style={{ marginBottom: 16 }}>
+                <input value={autoName} onChange={(e) => setAutoName(e.target.value)} placeholder="작업명" />
+                <input value={autoSchedule} onChange={(e) => setAutoSchedule(e.target.value)} placeholder="Cron (예: 0 9 * * *)" />
+                <input value={autoPrompt} onChange={(e) => setAutoPrompt(e.target.value)} placeholder="실행할 AI 프롬프트" />
+                <button className="btn-primary" type="submit">등록</button>
+              </form>
+              <div className="grid-cards">
+                {automations.map((a) => (
+                  <div key={a.id} className="card">
+                    <h3>{a.name}</h3>
+                    <p>주기: {a.schedule}</p>
+                    <p style={{ marginTop: 6 }}>{a.action_prompt}</p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
           {tab === 'mcp' && (
             <section className="hero-card">
               <h1>MCP On-Demand 정책</h1>
-              <p style={{ color: 'var(--text-secondary)', fontSize: 14 }}>
+              <p style={{ color: 'var(--text-secondary)', fontSize: 14, marginBottom: 16 }}>
                 모든 MCP는 기본적으로 OFF 상태(<code>startup_enabled: false</code>)를 유지하며, 작업에 필요한 시점에만 활성화됩니다.
               </p>
+              <div className="grid-cards">
+                {mcpServers.map((s) => (
+                  <div key={s.mcp_id} className="card">
+                    <h3>{s.display_name}</h3>
+                    <p>상태: <strong>{s.status}</strong></p>
+                    <button
+                      className="btn-primary"
+                      style={{ marginTop: 10, padding: '6px 12px', fontSize: 12 }}
+                      onClick={() => toggleMcpServer(s.mcp_id, !s.enabled)}
+                    >
+                      {s.enabled ? '사용 금지(DISABLE)' : '사용 허용(OFF)'}
+                    </button>
+                  </div>
+                ))}
+              </div>
             </section>
           )}
         </main>
