@@ -20,6 +20,7 @@ async def call_external_llm(prompt: str, api_key: Optional[str] = None) -> Optio
                 m["name"].replace("models/", "")
                 for m in models_res.json().get("models", [])
                 if "generateContent" in m.get("supportedGenerationMethods", [])
+                and not any(x in m["name"].lower() for x in ("tts", "image", "audio", "embedding", "aqa", "robotics"))
             ]
             model = next((n for n in candidates if "flash" in n), candidates[0] if candidates else "gemini-2.5-flash")
 
