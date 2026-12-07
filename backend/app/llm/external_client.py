@@ -10,8 +10,21 @@ async def call_external_llm(prompt: str, api_key: Optional[str] = None) -> Optio
     gemini_key = api_key or os.getenv("GEMINI_API_KEY")
     if gemini_key:
         async with httpx.AsyncClient(timeout=30.0) as client:
+            # 사용 가능한 모델 목록 자동 조회
+            models_res = await client.get(
+                "https://generativelanguage.googleapis.com/v1beta/models",
+                params={"key": gemini_key, "pageSize": 50},
+            )
+            models_res.raise_for_status()
+            candidates = [
+                m["name"].replace("models/", "")
+                for m in models_res.json().get("models", [])
+                if "generateContent" in m.get("supportedGenerationMethods", [])
+            ]
+            model = next((n for n in candidates if "flash" in n), candidates[0] if candidates else "gemini-2.5-flash")
+
             res = await client.post(
-                "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent",
+                f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                 headers={"x-goog-api-key": gemini_key},
                 json={"contents": [{"parts": [{"text": prompt}]}]},
             )
