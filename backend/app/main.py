@@ -51,6 +51,7 @@ class ChatMessage(BaseModel):
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=8000)
     model: str = Field(default=DEFAULT_MODEL)
+    agent_id: str = Field(default="main-assistant")
     conversation_id: Optional[int] = None
     history: List[ChatMessage] = Field(default_factory=list)
 
@@ -189,7 +190,25 @@ async def chat(req: ChatRequest):
             (conv_id, "user", req.message),
         )
 
-    messages = [{"role": m.role, "content": m.content} for m in req.history[-10:]]
+    # Build system context from selected agent, personal memories, and local RAG
+    agents_map = {a["id"]: a for a in list_agents()}
+    agent = agents_map.get(req.agent_id, {"name": "메인 AI 비서", "role": "사용자 요청을 돕는 개인 로컬 AI"})
+    memories = list_memories()[:5]
+    rag_hits = search_knowledge(req.message, limit=3)
+
+    sys_parts = [
+        f"당신은 MY AI STUDIO의 '{agent['name']}'입니다. 역할: {agent['role']}.",
+        "한국어로 명확하고 간결하게 답변하세요.",
+    ]
+    if memories:
+        mem_text = "\n".join(f"- [{m['title']}] {m['content']}" for m in memories)
+        sys_parts.append(f"참고할 개인 기억:\n{mem_text}")
+    if rag_hits:
+        rag_text = "\n".join(f"- ({h['filename']}) {h['excerpt']}" for h in rag_hits)
+        sys_parts.append(f"참고할 개인 지식 문서:\n{rag_text}")
+
+    messages = [{"role": "system", "content": "\n\n".join(sys_parts)}]
+    messages.extend({"role": m.role, "content": m.content} for m in req.history[-10:])
     messages.append({"role": "user", "content": req.message})
 
     async def event_stream():

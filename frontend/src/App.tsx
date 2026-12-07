@@ -44,7 +44,8 @@ const API_BASE = 'http://127.0.0.1:8000';
 export function App() {
   const [tab, setTab] = useState<'home' | 'chat' | 'agents' | 'knowledge' | 'memory' | 'skills' | 'mcp'>('home');
   const [health, setHealth] = useState<HealthData | null>(null);
-  const [selectedModel, setSelectedModel] = useState('qwen2.5:7b');
+  const [selectedModel, setSelectedModel] = useState('qwen3.5:4b');
+  const [selectedAgent, setSelectedAgent] = useState('main-assistant');
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(false);
@@ -64,7 +65,10 @@ export function App() {
       .then((r) => r.json())
       .then((data: HealthData) => {
         setHealth(data);
-        if (data.ollama.models.length > 0) setSelectedModel(data.ollama.models[0]);
+        if (data.ollama.models.length > 0) {
+          const fast = data.ollama.models.find((m) => m.includes('4b') || m.includes('flash') || m.includes('7b'));
+          setSelectedModel(fast || data.ollama.models[0]);
+        }
       })
       .catch(() => setHealth(null));
 
@@ -89,7 +93,7 @@ export function App() {
       const res = await fetch(`${API_BASE}/api/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: text, model: selectedModel, history: messages.slice(-6) }),
+        body: JSON.stringify({ message: text, model: selectedModel, agent_id: selectedAgent, history: messages.slice(-6) }),
       });
       const reader = res.body?.getReader();
       const decoder = new TextDecoder();
@@ -186,7 +190,29 @@ export function App() {
         <main className="content">
           {(tab === 'home' || tab === 'chat') && (
             <section className="hero-card">
-              <h1>무엇을 도와드릴까요?</h1>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+                <h1 style={{ margin: 0 }}>무엇을 도와드릴까요?</h1>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <select
+                    value={selectedAgent}
+                    onChange={(e) => setSelectedAgent(e.target.value)}
+                    style={{ padding: '6px 10px', borderRadius: 10, border: '1px solid rgba(82,119,232,0.25)', background: '#fff' }}
+                  >
+                    {agents.map((a) => (
+                      <option key={a.id} value={a.id}>{a.name}</option>
+                    ))}
+                  </select>
+                  <select
+                    value={selectedModel}
+                    onChange={(e) => setSelectedModel(e.target.value)}
+                    style={{ padding: '6px 10px', borderRadius: 10, border: '1px solid rgba(82,119,232,0.25)', background: '#fff' }}
+                  >
+                    {(health?.ollama.models.length ? health.ollama.models : [selectedModel]).map((m) => (
+                      <option key={m} value={m}>{m}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
               <div className="chat-box">
                 <div className="messages">
                   {messages.length === 0 && (
