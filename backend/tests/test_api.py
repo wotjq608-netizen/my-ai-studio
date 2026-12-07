@@ -1,7 +1,8 @@
-"""Core API and MCP default-OFF policy tests for MY AI STUDIO."""
+"""Core API, Memory, Knowledge(RAG), Skills, Agents, and MCP default-OFF tests."""
 from fastapi.testclient import TestClient
 
 from app.main import app
+
 
 def test_health_and_mcp_default_off():
     with TestClient(app) as client:
@@ -28,3 +29,32 @@ def test_conversations_list():
         res = client.get("/api/conversations")
         assert res.status_code == 200
         assert "conversations" in res.json()
+
+
+def test_memory_crud():
+    with TestClient(app) as client:
+        res = client.post("/api/memories", json={"memory_type": "long", "title": "선호 언어", "content": "Python 3.12"})
+        assert res.status_code == 200
+        mem_id = res.json()["id"]
+        listed = client.get("/api/memories?memory_type=long").json()["memories"]
+        assert any(m["id"] == mem_id for m in listed)
+        assert client.delete(f"/api/memories/{mem_id}").status_code == 200
+
+
+def test_knowledge_ingest_and_search():
+    with TestClient(app) as client:
+        res = client.post("/api/knowledge", json={"filename": "guide.md", "content": "MY AI STUDIO uses Ollama and FastAPI."})
+        assert res.status_code == 200
+        doc_id = res.json()["id"]
+        search = client.get("/api/knowledge/search?q=Ollama").json()["results"]
+        assert len(search) >= 1
+        assert search[0]["filename"] == "guide.md"
+        assert client.delete(f"/api/knowledge/{doc_id}").status_code == 200
+
+
+def test_skills_and_agents():
+    with TestClient(app) as client:
+        skills = client.get("/api/skills").json()["skills"]
+        assert any(s["id"] == "mcp-lifecycle-management" for s in skills)
+        agents = client.get("/api/agents").json()["agents"]
+        assert len(agents) >= 6

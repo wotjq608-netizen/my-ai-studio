@@ -10,9 +10,13 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from app.agents.registry import create_agent, init_agents_table, list_agents, toggle_agent
 from app.database import get_db, init_db
 from app.llm.ollama_client import DEFAULT_MODEL, get_ollama_status, stream_ollama_chat
 from app.mcp.lifecycle import mcp_manager
+from app.memory.store import add_memory, delete_memory, init_memory_tables, list_memories
+from app.rag.knowledge import delete_document, ingest_text_document, init_knowledge_tables, list_documents, search_knowledge
+from app.skills.router import discover_skills, load_skill_body
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 FRONTEND_DIST = ROOT_DIR / "frontend" / "dist"
@@ -21,6 +25,9 @@ FRONTEND_DIST = ROOT_DIR / "frontend" / "dist"
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     init_db()
+    init_memory_tables()
+    init_knowledge_tables()
+    init_agents_table()
     yield
 
 
@@ -76,6 +83,93 @@ def list_conversations():
     with get_db() as db:
         rows = db.execute("SELECT id, title, model, created_at FROM conversations ORDER BY id DESC LIMIT 50").fetchall()
         return {"conversations": [dict(r) for r in rows]}
+
+
+class MemoryCreate(BaseModel):
+    memory_type: str = Field(pattern="^(short|long|project)$")
+    title: str = Field(min_length=1, max_length=120)
+    content: str = Field(min_length=1, max_length=4000)
+
+
+@app.get("/api/memories")
+def api_list_memories(memory_type: Optional[str] = None):
+    return {"memories": list_memories(memory_type)}
+
+
+@app.post("/api/memories")
+def api_add_memory(payload: MemoryCreate):
+    return add_memory(payload.memory_type, payload.title, payload.content)
+
+
+@app.delete("/api/memories/{memory_id}")
+def api_delete_memory(memory_id: int):
+    if not delete_memory(memory_id):
+        raise HTTPException(status_code=404, detail="Memory not found")
+    return {"deleted": True}
+
+
+class KnowledgeIngest(BaseModel):
+    filename: str = Field(min_length=1, max_length=200)
+    content: str = Field(min_length=1, max_length=200000)
+
+
+@app.get("/api/knowledge")
+def api_list_knowledge():
+    return {"documents": list_documents()}
+
+
+@app.post("/api/knowledge")
+def api_ingest_knowledge(payload: KnowledgeIngest):
+    return ingest_text_document(payload.filename, payload.content)
+
+
+@app.get("/api/knowledge/search")
+def api_search_knowledge(q: str):
+    return {"results": search_knowledge(q)}
+
+
+@app.delete("/api/knowledge/{doc_id}")
+def api_delete_knowledge(doc_id: int):
+    if not delete_document(doc_id):
+        raise HTTPException(status_code=404, detail="Document not found")
+    return {"deleted": True}
+
+
+@app.get("/api/skills")
+def api_list_skills():
+    return {"skills": discover_skills()}
+
+
+@app.get("/api/skills/{skill_id}")
+def api_get_skill(skill_id: str):
+    body = load_skill_body(skill_id)
+    if body is None:
+        raise HTTPException(status_code=404, detail="Skill not found")
+    return {"id": skill_id, "content": body}
+
+
+class AgentCreate(BaseModel):
+    id: str = Field(min_length=2, max_length=60)
+    name: str = Field(min_length=1, max_length=80)
+    role: str = Field(min_length=1, max_length=300)
+    model: str = Field(default=DEFAULT_MODEL)
+
+
+@app.get("/api/agents")
+def api_list_agents():
+    return {"agents": list_agents()}
+
+
+@app.post("/api/agents")
+def api_create_agent(payload: AgentCreate):
+    return create_agent(payload.id, payload.name, payload.role, payload.model)
+
+
+@app.patch("/api/agents/{agent_id}")
+def api_toggle_agent(agent_id: str, enabled: bool):
+    if not toggle_agent(agent_id, enabled):
+        raise HTTPException(status_code=404, detail="Agent not found")
+    return {"id": agent_id, "enabled": enabled}
 
 
 @app.post("/api/chat")
