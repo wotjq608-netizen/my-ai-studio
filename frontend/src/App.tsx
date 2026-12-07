@@ -54,7 +54,7 @@ interface MCPServerItem {
   status: string;
 }
 
-const API_BASE = 'http://127.0.0.1:8000';
+const API_BASE = window.location.origin;
 
 export function App() {
   const [tab, setTab] = useState<'home' | 'chat' | 'agents' | 'knowledge' | 'memory' | 'skills' | 'automation' | 'photos' | 'mcp'>('home');
