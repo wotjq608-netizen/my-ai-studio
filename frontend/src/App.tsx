@@ -53,6 +53,7 @@ export function App() {
   const [skills, setSkills] = useState<SkillItem[]>([]);
   const [memories, setMemories] = useState<MemoryItem[]>([]);
   const [docs, setDocs] = useState<DocItem[]>([]);
+  const [weather, setWeather] = useState<{ region: string; temperature: number; outfit: string } | null>(null);
   const [memTitle, setMemTitle] = useState('');
   const [memContent, setMemContent] = useState('');
   const [docName, setDocName] = useState('');
@@ -71,6 +72,7 @@ export function App() {
     fetch(`${API_BASE}/api/skills`).then((r) => r.json()).then((d) => setSkills(d.skills || [])).catch(() => {});
     fetch(`${API_BASE}/api/memories`).then((r) => r.json()).then((d) => setMemories(d.memories || [])).catch(() => {});
     fetch(`${API_BASE}/api/knowledge`).then((r) => r.json()).then((d) => setDocs(d.documents || [])).catch(() => {});
+    fetch(`${API_BASE}/api/weather`).then((r) => r.ok ? r.json() : null).then((w) => setWeather(w)).catch(() => {});
   }, []);
 
   async function sendMessage(e: React.FormEvent) {
@@ -165,6 +167,11 @@ export function App() {
         <header className="topbar">
           <strong>MY AI STUDIO v1.0</strong>
           <div style={{ display: 'flex', gap: 10 }}>
+            {weather && (
+              <span className="status-pill">
+                {weather.region} {weather.temperature}°C · {weather.outfit}
+              </span>
+            )}
             <span className="status-pill">
               <span className={`dot ${health?.ollama.connected ? 'ok' : 'warn'}`} />
               Ollama: {health?.ollama.connected ? '연결됨' : '미연결'}
