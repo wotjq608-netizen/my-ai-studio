@@ -5,9 +5,9 @@ from typing import Optional
 import httpx
 
 
-async def call_external_llm(prompt: str) -> Optional[str]:
-    """Call external LLM only when explicitly configured via env keys."""
-    gemini_key = os.getenv("GEMINI_API_KEY")
+async def call_external_llm(prompt: str, api_key: Optional[str] = None) -> Optional[str]:
+    """Call external LLM when explicitly configured via env or user-provided key."""
+    gemini_key = api_key or os.getenv("GEMINI_API_KEY")
     if gemini_key:
         async with httpx.AsyncClient(timeout=30.0) as client:
             res = await client.post(

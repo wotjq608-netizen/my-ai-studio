@@ -76,6 +76,7 @@ export function App() {
   const [autoSchedule, setAutoSchedule] = useState('0 9 * * *');
   const [autoPrompt, setAutoPrompt] = useState('');
   const [photoGroups, setPhotoGroups] = useState<Record<string, { id: number; filename: string; photo_date: string }[]>>({});
+  const [geminiKey, setGeminiKey] = useState(() => localStorage.getItem('my_ai_studio_gemini_key') || '');
   const [memTitle, setMemTitle] = useState('');
   const [memContent, setMemContent] = useState('');
   const [docName, setDocName] = useState('');
@@ -118,7 +119,13 @@ export function App() {
       const res = await fetch(`${API_BASE}/api/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: text, model: selectedModel, agent_id: selectedAgent, history: messages.slice(-6) }),
+        body: JSON.stringify({
+          message: text,
+          model: selectedModel,
+          agent_id: selectedAgent,
+          gemini_api_key: selectedModel === 'gemini-api' ? geminiKey : undefined,
+          history: messages.slice(-6),
+        }),
       });
       const reader = res.body?.getReader();
       const decoder = new TextDecoder();
@@ -272,9 +279,24 @@ export function App() {
                     {(health?.ollama.models.length ? health.ollama.models : [selectedModel]).map((m) => (
                       <option key={m} value={m}>{m}</option>
                     ))}
+                    <option value="gemini-api">Gemini API (외부)</option>
                   </select>
                 </div>
               </div>
+              {selectedModel === 'gemini-api' && (
+                <div style={{ marginBottom: 12, display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <input
+                    type="password"
+                    value={geminiKey}
+                    onChange={(e) => {
+                      setGeminiKey(e.target.value);
+                      localStorage.setItem('my_ai_studio_gemini_key', e.target.value);
+                    }}
+                    placeholder="Gemini API 키 입력 (브라우저에만 저장됨)"
+                    style={{ flex: 1, padding: '8px 12px', borderRadius: 10, border: '1px solid rgba(82,119,232,0.25)' }}
+                  />
+                </div>
+              )}
               <div className="chat-box">
                 <div className="messages">
                   {messages.length === 0 && (

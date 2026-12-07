@@ -15,6 +15,7 @@ from app.api.photos import init_photos_table, router as photos_router
 from app.api.weather import router as weather_router
 from app.automation.scheduler import create_automation, delete_automation, init_automation_tables, list_automations, toggle_automation
 from app.database import get_db, init_db
+from app.llm.external_client import call_external_llm
 from app.llm.ollama_client import DEFAULT_MODEL, get_ollama_status, stream_ollama_chat
 from app.mcp.lifecycle import mcp_manager
 from app.memory.store import add_memory, delete_memory, init_memory_tables, list_memories
@@ -41,7 +42,7 @@ app.include_router(weather_router)
 app.include_router(photos_router)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:8000", "http://127.0.0.1:8000", "http://myaistudio.com:8000"],
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:8000", "http://127.0.0.1:8000", "http://myaistudio.com:8000", "http://umbiplace.com:8000"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -57,6 +58,7 @@ class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=8000)
     model: str = Field(default=DEFAULT_MODEL)
     agent_id: str = Field(default="main-assistant")
+    gemini_api_key: Optional[str] = None
     conversation_id: Optional[int] = None
     history: List[ChatMessage] = Field(default_factory=list)
 
@@ -265,10 +267,17 @@ async def chat(req: ChatRequest):
         full_reply: List[str] = []
         yield f"data: {json.dumps({'type': 'meta', 'conversation_id': conv_id})}\n\n"
         try:
-            async for chunk in stream_ollama_chat(req.model, messages):
-                full_reply.append(chunk)
-                yield f"data: {json.dumps({'type': 'token', 'content': chunk})}\n\n"
-            reply_text = "".join(full_reply)
+            if req.model == "gemini-api":
+                full_prompt = "\n\n".join(sys_parts) + f"\n\n사용자 질문: {req.message}"
+                reply_text = await call_external_llm(full_prompt, api_key=req.gemini_api_key)
+                if not reply_text:
+                    raise RuntimeError("Gemini API 키가 설정되지 않았습니다.")
+                yield f"data: {json.dumps({'type': 'token', 'content': reply_text})}\n\n"
+            else:
+                async for chunk in stream_ollama_chat(req.model, messages):
+                    full_reply.append(chunk)
+                    yield f"data: {json.dumps({'type': 'token', 'content': chunk})}\n\n"
+                reply_text = "".join(full_reply)
             with get_db() as db:
                 db.execute(
                     "INSERT INTO messages (conversation_id, role, content) VALUES (?, ?, ?)",
