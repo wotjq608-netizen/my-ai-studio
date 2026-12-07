@@ -66,8 +66,9 @@ export function App() {
       .then((data: HealthData) => {
         setHealth(data);
         if (data.ollama.models.length > 0) {
-          const fast = data.ollama.models.find((m) => m.includes('4b') || m.includes('flash') || m.includes('7b'));
-          setSelectedModel(fast || data.ollama.models[0]);
+          const localModels = data.ollama.models.filter((m) => !m.includes(':cloud'));
+          const fast = localModels.find((m) => m.includes('4b') || m.includes('7b'));
+          setSelectedModel(fast || localModels[0] || data.ollama.models[0]);
         }
       })
       .catch(() => setHealth(null));

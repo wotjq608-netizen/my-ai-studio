@@ -58,3 +58,17 @@ def test_skills_and_agents():
         assert any(s["id"] == "mcp-lifecycle-management" for s in skills)
         agents = client.get("/api/agents").json()["agents"]
         assert len(agents) >= 6
+
+
+def test_automations_and_mcp_toggle():
+    with TestClient(app) as client:
+        created = client.post("/api/automations", json={"name": "아침 요약", "schedule": "0 8 * * *", "action_prompt": "오늘 일정 요약"}).json()
+        assert created["enabled"] == 0
+        assert client.patch(f"/api/automations/{created['id']}?enabled=true").status_code == 200
+        assert client.delete(f"/api/automations/{created['id']}").status_code == 200
+
+        assert client.post("/api/mcp/filesystem/toggle?enabled=true").status_code == 200
+        test_res = client.post("/api/mcp/filesystem/test")
+        assert test_res.status_code == 200
+        assert test_res.json()["final_status"] == "OFF"
+        assert client.post("/api/mcp/filesystem/toggle?enabled=false").status_code == 200

@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from app.agents.registry import create_agent, init_agents_table, list_agents, toggle_agent
 from app.api.weather import router as weather_router
+from app.automation.scheduler import create_automation, delete_automation, init_automation_tables, list_automations, toggle_automation
 from app.database import get_db, init_db
 from app.llm.ollama_client import DEFAULT_MODEL, get_ollama_status, stream_ollama_chat
 from app.mcp.lifecycle import mcp_manager
@@ -29,6 +30,7 @@ async def lifespan(_: FastAPI):
     init_memory_tables()
     init_knowledge_tables()
     init_agents_table()
+    init_automation_tables()
     yield
 
 
@@ -173,6 +175,51 @@ def api_toggle_agent(agent_id: str, enabled: bool):
     if not toggle_agent(agent_id, enabled):
         raise HTTPException(status_code=404, detail="Agent not found")
     return {"id": agent_id, "enabled": enabled}
+
+
+class AutomationCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    schedule: str = Field(min_length=1, max_length=60)
+    action_prompt: str = Field(min_length=1, max_length=1000)
+
+
+@app.get("/api/automations")
+def api_list_automations():
+    return {"automations": list_automations()}
+
+
+@app.post("/api/automations")
+def api_create_automation(payload: AutomationCreate):
+    return create_automation(payload.name, payload.schedule, payload.action_prompt)
+
+
+@app.patch("/api/automations/{auto_id}")
+def api_toggle_automation(auto_id: int, enabled: bool):
+    if not toggle_automation(auto_id, enabled):
+        raise HTTPException(status_code=404, detail="Automation not found")
+    return {"id": auto_id, "enabled": enabled}
+
+
+@app.delete("/api/automations/{auto_id}")
+def api_delete_automation(auto_id: int):
+    if not delete_automation(auto_id):
+        raise HTTPException(status_code=404, detail="Automation not found")
+    return {"deleted": True}
+
+
+@app.post("/api/mcp/{mcp_id}/toggle")
+def api_toggle_mcp(mcp_id: str, enabled: bool):
+    if not mcp_manager.set_enabled(mcp_id, enabled):
+        raise HTTPException(status_code=404, detail="MCP not found")
+    return {"mcp_id": mcp_id, "enabled": enabled}
+
+
+@app.post("/api/mcp/{mcp_id}/test")
+def api_test_mcp(mcp_id: str):
+    res = mcp_manager.test_on_demand_cycle(mcp_id)
+    if not res.get("ok"):
+        raise HTTPException(status_code=400, detail=res.get("error", "MCP test failed"))
+    return res
 
 
 @app.post("/api/chat")
